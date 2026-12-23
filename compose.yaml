@@ -1,0 +1,16 @@
+services:
+  tracker:
+    build:
+      context: .
+      args:
+        APP_NAME: ${APP_NAME:-Schuss tracker}
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Stel ADMIN_PASSWORD in via .env}
+      SECURE_COOKIE: ${SECURE_COOKIE:-false}
+    ports:
+      - "3003:3003"
+    volumes:
+      - scores:/app/data
+    restart: unless-stopped
+volumes:
+  scores:
