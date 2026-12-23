@@ -1,3 +1,4 @@
+import {picture} from './share.mjs'
 import {rank,change,key,valid,describe} from './model.mjs'
 const $=q=>document.querySelector(q),app=$('#app'),modal=$('dialog'),ls=localStorage
 const brand=document.title=await fetch('/name.json').then(r=>r.json())
@@ -103,7 +104,7 @@ function render(){
  ${!g?'<section><h2>Start een groep</h2>'+btn('groups','Groepen beheren','primary')+'</section>':
  tab===0?`<div class="grid"><section class="play"><div class="bar"><h1>Nieuwe partij</h1>${btn('clear','↺  Wissen')}</div><p>Kies vier spelers en tik op de winnende helft.</p>${mat()}</section>
  <aside><section><div class="bar"><h2>Top 5</h2>${btn('tab','Ranglijst '+icon(7),'',1)}</div>${ranking(true)}</section><section><div class="bar"><h2>Laatste partijen</h2>${btn('tab','Alles '+icon(7),'',2)}</div>${history(true)}</section></aside></div>`:
- tab===1?'<section><h1>Ranglijst</h1><div class="filters">'+toggle('Individueel','Duo’s','pair',pair)+toggle('Wins','Winrate','rate',rate)+'</div>'+ranking()+'</section>':
+ tab===1?'<section><div class="bar"><h1>Ranglijst</h1>'+btn('share','Delen ↗','primary share')+'</div><div class="filters">'+toggle('Individueel','Duo’s','pair',pair)+toggle('Wins','Winrate','rate',rate)+'</div>'+ranking()+'</section>':
  tab===2?'<section><h1>Historiek</h1>'+toggle('Partijen','Logboek','log',log)+history()+'</section>':manage()}</main>`
 }
 function manage(){
@@ -117,7 +118,7 @@ function manage(){
 function row(n,end){return '<div class="row"><div class="who">'+avatar(n)+'<b>'+esc(n)+'</b></div>'+end+'</div>'}
 function field(a,title){return `<form data-action="${a}"><input autofocus required maxlength="32" placeholder="${title}" aria-label="${title}"><button class="primary">Toevoegen</button></form>`}
 function profile(){
- pop(user,`<label class="photo">${avatar(user)} Foto kiezen<input id="photo" type="file" accept="image/*"></label>${s.photos[user]?btn('removePhoto','Foto verwijderen'):''}<h2>Vrienden</h2>${field('friend','Gebruikersnaam')}${s.friends.map(n=>row(n,btn('unfriend','Verwijder','',n))).join('')}${btn('logout','Uitloggen','danger')}`)
+ pop(user,`<label class="photo">${avatar(user)} Foto kiezen<input id="photo" type="file" accept="image/*"></label>${s.photos[user]?btn('removePhoto','Foto verwijderen'):''}<h2>Vrienden</h2>${field('friend','Gebruikersnaam')}${s.friends.map(n=>row(n,btn('unfriend','Verwijder','',n))).join('')}${btn('logout','Uitloggen')}${user==='Thomas'?btn('accounts','Accounts beheren','danger'):btn('removeSelf','Account verwijderen','danger')}`)
  $('#photo').onchange=async ev=>{
   try{
    const im=await createImageBitmap(ev.target.files[0]),c=document.createElement('canvas'),l=Math.min(im.width,im.height)
@@ -141,6 +142,54 @@ async function act(a,v){
  case 'close':return modal.close()
  case 'login':case 'register':return auth(a==='register')
  case 'profile':return profile()
+ case 'share':{
+  const file=await picture(g,pair,rate,brand,s.photos)
+  const url=URL.createObjectURL(file)
+  const native=navigator.share&&navigator.canShare?.({files:[file]})
+  pop('Ranglijst delen','<img class="preview" alt="Voorbeeld van de ranglijst"><div class="actions">'+(native?btn('native','Delen…','primary'):'')+'<a class="primary" download>PNG downloaden</a></div>')
+  modal.querySelector('img').src=url
+  const link=modal.querySelector('a')
+  link.href=url;link.download=file.name
+  modal.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true})
+  if(native)modal.querySelector('[data-a=native]').onclick=async ev=>{
+   ev.stopPropagation()
+   try{await navigator.share({files:[file]})}
+   catch(x){if(x.name!=='AbortError')link.click()}
+  }
+  return
+ }
+ case 'accounts':{
+  const {accounts}=await api('accounts')
+  return pop('Accounts beheren',accounts.map(x=>row(x.name,btn('removeOther','Verwijderen','danger',x.id))).join('')||'<p>Er zijn geen andere accounts.</p>')
+ }
+ case 'removeSelf':case 'removeOther':{
+  const self=a==='removeSelf'
+  if(queue().length||busy)throw Error('Synchroniseer eerst je wijzigingen')
+  const target=self?s.accountId:v
+  if(!target)throw Error('Vernieuw de pagina en probeer opnieuw.')
+  const name=self?user:modal.querySelector('[data-v="'+target+'"]').closest('.row').querySelector('b').textContent
+  pop('Account verwijderen?',`<p>Je verwijdert het account van <b>${esc(name)}</b> en de profielfoto definitief. Alle sessies stoppen. Partijen blijven onder een vervangende naam staan. De eerste overblijvende deelnemer wordt eigenaar van de groep. Groepen zonder leden gaan naar het archief van Thomas.</p>
+   <form id="remove">${self?'<label>Huidig wachtwoord<input autofocus required type="password" maxlength="256" autocomplete="current-password"></label>':''}
+   <button class="erase">Definitief verwijderen</button></form>${btn('close','Annuleren')}`)
+  $('#remove').onsubmit=async ev=>{
+   ev.preventDefault();ev.stopPropagation()
+   const form=ev.target,button=form.querySelector('button')
+   if(busy||queue().length){form.querySelector('output')?.remove();form.insertAdjacentHTML('beforeend','<output>Wacht tot de synchronisatie klaar is.</output>');return}
+   button.disabled=true;busy=true
+   try{
+    await api('deleteAccount',{target,password:form.querySelector('input')?.value})
+    ls.removeItem('base:'+name)
+    if(self){ls.removeItem('current');location.reload();return}
+    modal.close();toast('Account verwijderd')
+   }catch(x){
+    button.disabled=false
+    form.querySelector('output')?.remove()
+    const out=document.createElement('output');out.textContent=x.status?x.message:'Controleer je verbinding.';form.append(out)
+   }finally{busy=false}
+   if(button.disabled)sync()
+  }
+  return
+ }
  case 'groups':return pop('Groepen',field('create','Nieuwe groepsnaam')+s.groups.map(x=>x.archived?((user===x.owner||user==='Thomas')?row(x.name,btn('restore','Herstel','',x.id)):''):btn('group',esc(x.name)+(x.id===g?.id?icon(6):''),'option',x.id)).join(''))
  case 'group':ls.group=v;modal.close();tab=0;return rebuild()
  case 'tab':tab=+v;window.scrollTo(0,0);break

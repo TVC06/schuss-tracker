@@ -35,3 +35,13 @@ Gebruik een vertrouwd toestel. De lokale kopie blijft offline beschikbaar tot ui
 De server is bedoeld voor kleinschalig gebruik met één container. Alle data staan in het volume `scores` in `/app/data/store.json`, inclusief wachtwoordhashes, sessies en foto’s. Maak geregeld een beveiligde back-up. Stop de service voor herstel. Gebruik geen `docker compose down -v` als je de gegevens wilt bewaren. Het systeem leest de volledige dataset in het geheugen en verstuurt per synchronisatie de toegankelijke groepen. Voor grote publieke installaties zijn een database en paginering aangewezen.
 
 Met Node.js 24 kun je lokaal testen met `node test.mjs` en starten met `node --env-file=.env server.mjs`. Zet voor een lokale test zonder Docker ook `HOST=127.0.0.1` in .env. De tests gebruiken een tijdelijke opslagmap en poort 18599. De browser vereist localhost of HTTPS voor de offline functies.
+
+## Delen en accountbeheer
+
+Via Ranglijst → Delen maak je op je toestel een PNG van de volledige geselecteerde ranglijst met de actieve sortering, datum, namen en beschikbare profielfoto’s. Controleer het voorbeeld en kies Delen of PNG downloaden. Delen via de systeemdialoog hangt af van browser en toestel.
+
+Via je profiel kun je na synchronisatie met je huidige wachtwoord je account verwijderen. Thomas kan via Accounts beheren andere accounts verwijderen zonder hun wachtwoord. Het vaste beheerdersaccount blijft bestaan. De server verwijdert het account, foto, vriendschappen en sessies. In groepen waar de gebruiker lid is of was krijgen overeenkomstige spelersnamen een vervangende naam. Een eerder aangemaakte gast met dezelfde naam kan daar ook onder vallen. Losse gastnamen in andere groepen blijven staan. De eerste overblijvende groepsgenoot wordt eigenaar. Groepen zonder leden worden gearchiveerd voor Thomas. Bestaande back-ups, gedeelde afbeeldingen en offline kopieën op andere toestellen worden niet op afstand gewist.
+
+## Bereikbaarheid via een tunnel
+
+Open /health op de publieke HTTPS-host en vergelijk met de uitvoer van `curl http://127.0.0.1:3003/health` op de Docker-host. Bij een werkende verbinding verschijnt JSON met ok en een actuele UTC-tijd. De app slaat deze route niet offline op. Bij een tunnel die zelf als container op hetzelfde Docker-netwerk draait is het interne doel doorgaans `http://tracker:3003`. Bij een tunnelproces op de Docker-host gebruik je `http://127.0.0.1:3003`.

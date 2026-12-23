@@ -36,13 +36,16 @@ try{
  await once(server.stdout,'data',{signal:AbortSignal.timeout(6000)})
  function client(name){
   let cookie=''
-  return async(action,event,status=200)=>{
-   const r=await fetch('http://127.0.0.1:'+PORT+'/api',{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({name,user:name,password,action,event})})
+  return async(action,event,status=200,extra={})=>{
+   const r=await fetch('http://127.0.0.1:'+PORT+'/api',{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({name,user:name,password,action,event,...extra})})
    assert.equal(r.status,status)
    cookie=r.headers.get('set-cookie')?.split(';')[0]||cookie
    return r.json()
   }
  }
+ const health=await fetch('http://127.0.0.1:'+PORT+'/health')
+ assert.equal(health.headers.get('cache-control'),'no-store')
+ assert.equal((await health.json()).ok,true)
  const a=client('Jan'),b=client('Piet'),admin=client('Thomas')
  await admin('register',null,400)
  const id=(await a('register')).groups[0].id
@@ -60,6 +63,30 @@ try{
  assert.equal((await b('state')).groups.length,1)
  await b('logout')
  await b('state',null,401)
+ const jan=await a('state')
+ const thomas=await admin('state')
+ const del=(client,target,status=200,pw=password)=>client('deleteAccount',null,status,{target,password:pw})
+ await a('accounts',null,400)
+ await del(a,thomas.accountId,400)
+ await del(admin,thomas.accountId,400)
+ const piet=await b('login')
+ await del(a,piet.accountId,400)
+ await del(a,jan.accountId,400,'verkeerd')
+ await a('edit',event('game',['Jan','B','C','D']))
+ await a('edit',event('invite','Piet'))
+ await b('edit',{...event('game',['Jan','B','C','D']),group:piet.groups[0].id})
+ await del(a,jan.accountId)
+ assert.equal((await b('state')).groups.find(x=>x.id===piet.groups[0].id).games[0].p[0],'Jan')
+ await a('state',null,401)
+ const transferred=(await b('state')).groups.find(x=>x.id===id)
+ assert.equal(transferred.owner,'Piet')
+ assert.equal(transferred.games.length,2)
+ assert(!JSON.stringify(transferred).includes('Jan'))
+ assert.deepEqual((await admin('accounts')).accounts,[{name:'Piet',id:piet.accountId}])
+ await del(admin,piet.accountId,200,null)
+ await b('state',null,401)
+ assert((await admin('state')).groups.find(x=>x.id===id).archived)
+ console.log('OK: self deletion, password, administrator, session revocation and ownership')
  console.log('OK: authentication, admin, group permissions, replay')
 }finally{
  if(server.exitCode===null){const done=once(server,'exit');server.kill();await done}
